@@ -15,7 +15,7 @@ import { UI, FONT, fieldStyle, cardStyle } from "../lib/theme";
 // never touched.
 // ─────────────────────────────────────────────────────────────────
 
-const TYPES = ["Steel doors", "Riser doors", "Cable plan", "Quote"];
+const TYPES = ["Steel doors", "Riser doors", "Cable plan", "Quote", "Auto doors"];
 
 const at = ts => {
   const d = ts?.toDate?.();

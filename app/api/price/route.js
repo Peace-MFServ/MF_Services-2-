@@ -1,5 +1,6 @@
 import { resolveSteelDoor } from "../../../lib/steelDoor";
 import { priceSteelDoor } from "../../../lib/server/steelPrice";
+import { roleOf } from "../../../lib/server/staffRole";
 
 // ─────────────────────────────────────────────────────────────────
 // POST /api/price — MF staff only
@@ -15,33 +16,7 @@ import { priceSteelDoor } from "../../../lib/server/steelPrice";
 // Nothing here has to be trusted for that to hold.
 // ─────────────────────────────────────────────────────────────────
 
-const PROJECT = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID ?? "mf-specification-tool";
-
 export const dynamic = "force-dynamic";
-
-/** The subject a token claims to be. Unverified — Firestore checks it. */
-function claimedUid(idToken) {
-  try {
-    const payload = idToken.split(".")[1];
-    const json = Buffer.from(payload.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8");
-    return JSON.parse(json).user_id ?? JSON.parse(json).sub ?? null;
-  } catch {
-    return null;
-  }
-}
-
-async function roleOf(idToken) {
-  const uid = claimedUid(idToken);
-  if (!uid) return null;
-  const url = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents/users/${uid}`;
-  const res = await fetch(url, {
-    headers: { Authorization: `Bearer ${idToken}` },
-    cache: "no-store",
-  });
-  if (!res.ok) return null;
-  const doc = await res.json();
-  return doc?.fields?.role?.stringValue ?? null;
-}
 
 export async function POST(request) {
   let body;

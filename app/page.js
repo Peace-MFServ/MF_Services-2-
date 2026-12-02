@@ -5,6 +5,7 @@ import SpecificationTool from '../components/SpecificationTool'
 import OverpressureCalculator from '../components/OverpressureCalculator'
 import Pricer from '../components/Pricer'
 import AllProjects from '../components/AllProjects'
+import AutoDoors from '../components/AutoDoors'
 import AuthProvider from '../components/AuthProvider'
 import { AccountBar } from '../components/AccountPanel'
 import SignInDialog from '../components/SignInDialog'
@@ -19,6 +20,9 @@ const TABS = [
   // The estimator is ours. It is not shown to anyone else, and the
   // endpoint behind it refuses anyone else regardless.
   { id: 'pricer', label: 'Pricer', staffOnly: true },
+  // The Portalp estimating workbook — staff only, like the pricer, and
+  // its endpoint refuses anyone else.
+  { id: 'auto-doors', label: 'Auto Doors', staffOnly: true },
   // Everyone's saved projects — the admin's alone; the security rules
   // refuse the read to anyone else.
   { id: 'all-projects', label: 'All projects', adminOnly: true },
@@ -31,7 +35,7 @@ const CONTENT_MAX_WIDTH = {
   overpressure: 1400,
   'all-projects': 1200,
 }
-const FULL_BLEED = new Set(["specification", "pricer"])
+const FULL_BLEED = new Set(["specification", "pricer", "auto-doors"])
 
 export default function Home() {
   return (
@@ -56,6 +60,9 @@ function Toolbox() {
   // overwrite rather than copy. Remounted via nonce when one opens.
   const [openQuote, setOpenQuote] = useState(null)
   const [pricerNonce, setPricerNonce] = useState(0)
+  // The same for an Auto Doors job.
+  const [openAuto, setOpenAuto] = useState(null)
+  const [autoNonce, setAutoNonce] = useState(0)
   const tabs = TABS.filter(t => (!t.staffOnly || isStaff) && (!t.adminOnly || isAdmin))
 
   // Route an opened project to the tool that owns it. Quotes belong
@@ -70,6 +77,12 @@ function Toolbox() {
       setOpenQuote(pendingOpen.id ? { id: pendingOpen.id, name: pendingOpen.name } : null)
       setPricerNonce(n => n + 1)
       setActiveTab('pricer')
+      consumeOpen()
+    } else if (pendingOpen.kind === 'autodoors') {
+      writeWorkingState(pendingOpen.kind, pendingOpen.selectionId, pendingOpen.payload)
+      setOpenAuto(pendingOpen.id ? { id: pendingOpen.id, name: pendingOpen.name } : null)
+      setAutoNonce(n => n + 1)
+      setActiveTab('auto-doors')
       consumeOpen()
     } else if (activeTab !== 'specification') {
       setActiveTab('specification')
@@ -133,6 +146,9 @@ function Toolbox() {
         {activeTab === 'specification' && <SpecificationTool key={homeNonce} />}
         {activeTab === 'overpressure'  && <OverpressureCalculator />}
         {activeTab === 'all-projects'  && <AllProjects />}
+        {activeTab === 'auto-doors'    && (
+          <AutoDoors key={autoNonce} openProject={openAuto} onSavedProject={setOpenAuto} />
+        )}
         {activeTab === 'pricer'        && (
           <Pricer key={pricerNonce} openProject={openQuote} onSavedProject={setOpenQuote} />
         )}

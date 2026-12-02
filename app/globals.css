@@ -248,3 +248,38 @@ body {
     padding: 6px 10px !important;
   }
 }
+
+/* ── Auto Doors ──────────────────────────────────────────────
+   The step bar scrolls sideways on narrow screens rather than
+   wrapping into a heap. Printing a page hides the app and prints
+   only the pages put in .ad-print-root, each fitted to A4. */
+.ad-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid #E2E8F0;
+}
+.ad-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 10px 8px;
+  font-size: 12.5px;
+  font-family: inherit;
+  background: none;
+  border: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ad-step:hover { background: #EDF2F8; }
+.ad-print-root { display: none; }
+@media print {
+  @page { size: A4 portrait; margin: 8mm; }
+  body.ad-printing > *:not(.ad-print-root) { display: none !important; }
+  body.ad-printing .ad-print-root { display: block; }
+  .ad-print-page { break-after: page; page-break-after: always; }
+  .ad-print-page:last-child { break-after: auto; page-break-after: auto; }
+  body.ad-printing { background: #fff !important; }
+  body.ad-printing * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
