@@ -8,7 +8,7 @@ import { QS, CardTitle, ICONS } from "./quickSpecUI";
 import PortalpPage, { pageSize } from "./PortalpPage";
 
 // ─────────────────────────────────────────────────────────────────
-// Auto Doors — the Portalp estimating workbook, step by step
+// Auto Doors — the Portalp estimating workbook, on one page
 // ─────────────────────────────────────────────────────────────────
 // Every rule, list and price stays on the server (/api/portalp), which
 // runs the workbook's own formulas. This screen only holds what has
@@ -50,7 +50,7 @@ function readSaved() {
 
 /** A text or number box that keeps what is being typed while the
  *  server works the job out, and shows the server's value otherwise. */
-function TextBox({ id, value, onChange, kind = "text", scale, next, width, align, placeholder, label, compact }) {
+function TextBox({ id, value, onChange, kind = "text", scale, next, width, align, placeholder, label, compact, disabled }) {
   const shown = useCallback(v => {
     if (v === "" || v == null) return "";
     if (scale && typeof v === "number") return String(Number((v * scale).toFixed(6)));
@@ -73,7 +73,7 @@ function TextBox({ id, value, onChange, kind = "text", scale, next, width, align
       {kind === "money" && <span aria-hidden="true" style={affix("left")}>€</span>}
       <input
         id={id} type="text" inputMode={numeric ? "decimal" : undefined}
-        aria-label={label} placeholder={placeholder}
+        aria-label={label} placeholder={placeholder} disabled={disabled}
         value={text}
         onFocus={() => { focused.current = true; }}
         onBlur={() => { focused.current = false; setText(shown(value)); }}
@@ -84,8 +84,9 @@ function TextBox({ id, value, onChange, kind = "text", scale, next, width, align
           paddingLeft: kind === "money" ? 24 : 10,
           paddingRight: kind === "percent" ? 24 : 10,
           textAlign: align ?? (numeric ? "right" : "left"),
-          borderColor: next ? NEXT_RED : UI.ruleStrong,
+          borderColor: next ? NEXT_RED : disabled ? "#DCE2E8" : UI.ruleStrong,
           boxShadow: next ? `0 0 0 2px ${NEXT_RED}55` : "none",
+          background: disabled ? UI.sunken : UI.surface,
           borderRadius: 4,
         }}
       />
@@ -100,6 +101,15 @@ const affix = side => ({
 });
 
 function Choice({ id, field, value, onChange }) {
+  // Not open yet: a greyed box in its place, so nothing jumps in later.
+  if (field.inactive) {
+    return (
+      <select id={id} aria-label={field.label} disabled value="" className="mf-field"
+        style={{ ...fieldStyle, height: 38, padding: "0 8px", fontSize: 13, borderRadius: 4, background: UI.sunken, borderColor: "#DCE2E8", color: UI.muted }}>
+        <option value="">—</option>
+      </select>
+    );
+  }
   const short = field.options.length <= 6 && field.options.reduce((n, o) => n + o.label.length, 0) <= 64;
   if (short) {
     return (
@@ -147,11 +157,11 @@ function Choice({ id, field, value, onChange }) {
   );
 }
 
-function FieldLabel({ htmlFor, children, next }) {
+function FieldLabel({ htmlFor, children, next, inactive }) {
   return (
     <label htmlFor={htmlFor} style={{
       display: "inline-block", marginBottom: 6, fontSize: 12, fontWeight: next ? 700 : 600,
-      color: next ? "#FFFFFF" : UI.muted, background: next ? NEXT_RED : "transparent",
+      color: next ? "#FFFFFF" : inactive ? "#A3AEB9" : UI.muted, background: next ? NEXT_RED : "transparent",
       padding: next ? "2px 7px" : 0, borderRadius: 3, letterSpacing: "0.01em",
     }}>
       {children}
@@ -170,18 +180,18 @@ function FormField({ field, value, set }) {
     return (
       <div style={{ display: "flex", alignItems: "center", gap: 10, paddingTop: 22 }}>
         <input
-          id={id} type="checkbox" checked={value === true}
+          id={id} type="checkbox" checked={value === true} disabled={field.inactive}
           onChange={e => set(field.key, e.target.checked)}
           style={{ width: 18, height: 18, accentColor: UI.accent }}
         />
-        <label htmlFor={id} style={{ fontSize: 13, color: UI.ink }}>{field.label}</label>
+        <label htmlFor={id} style={{ fontSize: 13, color: field.inactive ? "#A3AEB9" : UI.ink }}>{field.label}</label>
       </div>
     );
   }
 
   return (
     <div style={{ minWidth: 0 }}>
-      <div><FieldLabel htmlFor={id} next={field.next}>{field.label}</FieldLabel></div>
+      <div><FieldLabel htmlFor={id} next={field.next} inactive={field.inactive}>{field.label}</FieldLabel></div>
       {field.kind === "select"
         ? <Choice id={id} field={field} value={value} onChange={v => set(field.key, v)} />
         : (
@@ -189,13 +199,13 @@ function FormField({ field, value, set }) {
             <TextBox
               id={id} label={field.label} value={value} kind={field.kind}
               scale={field.kind === "percent" ? 100 : undefined}
-              next={field.next} width={field.kind === "text" ? "100%" : 150}
+              next={field.next} width={field.kind === "text" ? "100%" : 150} disabled={field.inactive}
               onChange={v => set(field.key, v)}
             />
             {field.unit && <span style={{ fontSize: 12.5, color: UI.muted }}>{field.unit}</span>}
           </div>
         )}
-      {hint && <div style={{ marginTop: 5, fontSize: 11.5, color: QS.muted }}>{hint}</div>}
+      {hint && !field.inactive && <div style={{ marginTop: 5, fontSize: 11.5, color: QS.muted }}>{hint}</div>}
     </div>
   );
 }
@@ -222,7 +232,9 @@ function sectionsOf(parts) {
 const inUse = l => (typeof l.quantity === "number" && l.quantity !== 0) || (l.override !== "" && l.override != null);
 
 function PartsTable({ parts, inputs, set }) {
-  const [onlyUsed, setOnlyUsed] = useState(false);
+  // On one long page the full price list would bury everything else, so
+  // it starts at the parts in use; the tick shows the rest.
+  const [onlyUsed, setOnlyUsed] = useState(true);
   const sections = useMemo(() => sectionsOf(parts), [parts]);
   if (!parts.lines.length) {
     return <p style={{ margin: 0, fontSize: 13, color: QS.muted }}>Pick the door model first — the parts list follows it.</p>;
@@ -235,6 +247,9 @@ function PartsTable({ parts, inputs, set }) {
         <input type="checkbox" checked={onlyUsed} onChange={e => setOnlyUsed(e.target.checked)} style={{ accentColor: UI.accent }} />
         Only show parts in use
       </label>
+      {onlyUsed && !parts.lines.some(inUse) && (
+        <p style={{ margin: "0 0 4px", fontSize: 13, color: QS.muted }}>None in use yet. Untick to see the whole list and add quantities.</p>
+      )}
       {sections.map((s, i) => {
         const lines = onlyUsed ? s.lines.filter(inUse) : s.lines;
         if (!lines.length) return null;
@@ -514,26 +529,69 @@ function Summary({ form, busy, error }) {
 }
 
 // ─── The screen ──────────────────────────────────────────────────
+// Everything on one page, as the quick specification does it: the
+// sections run down the page and every question is always there. A
+// question that does not apply yet is greyed under its name; the picks
+// above it decide when it opens and what its list offers.
+
+function Section({ step, children, busy }) {
+  return (
+    <section id={`portalp-section-${step.id}`} style={{ ...cardStyle, marginBottom: 16, scrollMarginTop: 76, opacity: busy ? 0.94 : 1 }}>
+      <CardTitle icon={STEP_ICONS[step.id]} hint={step.parts?.title || undefined}>{step.title}</CardTitle>
+      {children}
+    </section>
+  );
+}
+
+function Info({ items }) {
+  if (!items?.length) return null;
+  return (
+    <dl style={{ margin: "22px 0 0", padding: 14, background: UI.sunken, borderRadius: 6, display: "grid", gridTemplateColumns: "auto 1fr", gap: "6px 16px", fontSize: 12.5 }}>
+      {items.map(x => (
+        <div key={x.label} style={{ display: "contents" }}>
+          <dt style={{ color: UI.muted }}>{x.label}</dt>
+          <dd style={{ margin: 0, color: UI.ink, fontWeight: 500 }}>{x.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function Contents({ steps, onGo }) {
+  return (
+    <nav aria-label="Sections" style={{ ...cardStyle, padding: "14px 10px", marginTop: 16 }}>
+      {steps.map(s => (
+        <button
+          key={s.id} type="button" onClick={() => onGo(s.id)}
+          className="portalp-step"
+          style={{ display: "flex", width: "100%", color: QS.ink, borderRadius: 4 }}
+        >
+          <span aria-hidden="true" style={{ display: "inline-flex", color: QS.muted }}>{STEP_ICONS[s.id]}</span>
+          <span style={{ flex: 1, textAlign: "left" }}>{s.title}</span>
+          {s.next && <span title="Something to fill in here" style={{ width: 8, height: 8, borderRadius: 4, background: NEXT_RED, flexShrink: 0 }} />}
+        </button>
+      ))}
+    </nav>
+  );
+}
 
 export default function AutoDoors({ openProject, onSavedProject }) {
   const { user } = useAuth();
   const [inputs, setInputs] = useState({});
-  const [step, setStep] = useState("job");
+  const [showPages, setShowPages] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   const [form, setForm] = useState(null);
   const [pages, setPages] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
-  const [focusId, setFocusId] = useState(null);
   const request = useRef(0);
-  const topRef = useRef(null);
 
   // Pick up where this tab left off (or the project just opened).
   useEffect(() => {
     const saved = readSaved();
     if (saved) {
       setInputs(saved.inputs);
-      if (typeof saved.step === "string") setStep(saved.step);
+      if (saved.showPages === true) setShowPages(true);
     }
     setHydrated(true);
   }, []);
@@ -541,10 +599,8 @@ export default function AutoDoors({ openProject, onSavedProject }) {
   // Keep every change as it happens.
   useEffect(() => {
     if (!hydrated) return;
-    try { window.sessionStorage.setItem(AUTO_DOORS_KEY, JSON.stringify({ inputs, step })); } catch { /* best-effort */ }
-  }, [inputs, step, hydrated]);
-
-  const onDocuments = step === "documents";
+    try { window.sessionStorage.setItem(AUTO_DOORS_KEY, JSON.stringify({ inputs, showPages })); } catch { /* best-effort */ }
+  }, [inputs, showPages, hydrated]);
 
   // Ask the workbook. Rapid typing sends one request once it settles;
   // an answer that has been overtaken is dropped.
@@ -558,7 +614,7 @@ export default function AutoDoors({ openProject, onSavedProject }) {
         const res = await fetch("/api/portalp", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ idToken, inputs, pages: onDocuments }),
+          body: JSON.stringify({ idToken, inputs, pages: showPages }),
         });
         const data = await res.json().catch(() => ({}));
         if (id !== request.current) return;
@@ -566,7 +622,7 @@ export default function AutoDoors({ openProject, onSavedProject }) {
         setError(null);
         const { pages: newPages, ...rest } = data;
         setForm(rest);
-        setPages(onDocuments ? newPages ?? [] : null);
+        setPages(showPages ? newPages ?? [] : null);
       } catch {
         if (id === request.current) setError("Could not reach the server. Check your connection and try again.");
       } finally {
@@ -574,45 +630,32 @@ export default function AutoDoors({ openProject, onSavedProject }) {
       }
     }, 280);
     return () => clearTimeout(t);
-  }, [inputs, onDocuments, hydrated, user]);
+  }, [inputs, showPages, hydrated, user]);
 
   const set = useCallback((key, value) => setInputs(prev => ({ ...prev, [key]: value })), []);
 
-  const goTo = useCallback((id, fieldId) => {
-    setStep(id);
-    if (fieldId) setFocusId(fieldId);
-    else topRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+  const goToSection = useCallback(id => {
+    document.getElementById(`portalp-section-${id}`)?.scrollIntoView({ block: "start", behavior: "smooth" });
   }, []);
-
-  useEffect(() => {
-    if (!focusId) return;
-    const el = document.getElementById(focusId);
-    if (el) {
-      el.scrollIntoView({ block: "center", behavior: "smooth" });
-      el.focus({ preventScroll: true });
-      setFocusId(null);
-    }
-  }, [focusId, step, form]);
+  const goToField = useCallback(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.scrollIntoView({ block: "center", behavior: "smooth" });
+    el.focus({ preventScroll: true });
+  }, []);
 
   const startOver = () => {
     if (!window.confirm("Start a new job? Everything entered for this one is cleared (a saved project stays saved).")) return;
     setInputs({});
-    setStep("job");
     setForm(null);
     setPages(null);
     onSavedProject?.(null);
+    window.scrollTo({ top: 0 });
   };
 
   const steps = form?.steps ?? [];
-  const current = steps.find(s => s.id === step) ?? steps[0];
-  const index = steps.indexOf(current);
   const next = steps.flatMap(s => (s.fields ?? []).filter(f => f.next).map(f => ({ step: s, field: f })))[0];
-
   const valueOf = f => (f.key in inputs ? inputs[f.key] : f.value);
-
-  const saveButton = (
-    <SaveProjectButton kind="autodoors" selectionId="portalp" openProject={openProject} onSaved={onSavedProject} />
-  );
 
   const headerButton = {
     display: "inline-flex", alignItems: "center", gap: 8, padding: "8px 14px", fontSize: 12.5,
@@ -620,20 +663,26 @@ export default function AutoDoors({ openProject, onSavedProject }) {
     color: UI.body, cursor: "pointer", whiteSpace: "nowrap",
   };
 
+  const fields = step => step.fields?.length > 0 && (
+    <div className="qs-3col" style={{ rowGap: 20 }}>
+      {step.fields.map(f => <FormField key={f.id} field={f} value={valueOf(f)} set={set} />)}
+    </div>
+  );
+
   return (
     <div style={{ background: QS.bg, borderTop: `1px solid ${UI.rule}`, minHeight: "calc(100vh - 62px)", fontFamily: FONT, color: UI.body }}>
-      <div className="qs-page" ref={topRef}>
+      <div className="qs-page">
 
         <div style={{ marginBottom: 18, display: "flex", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}>
           <div style={{ flex: 1, minWidth: 260 }}>
             <h2 style={{ margin: 0, fontSize: 26, fontWeight: 700, letterSpacing: "-0.015em", color: QS.ink }}>Auto Doors</h2>
             <p style={{ margin: "8px 0 0", fontSize: 14, lineHeight: 1.55, color: UI.body, maxWidth: 680 }}>
               Portalp automatic doors, priced with the estimating workbook&rsquo;s own rules and price lists.
-              The field in red is the one to fill in next, as in the workbook.
+              The field in red is the one to fill in next, as in the workbook; greyed ones open up as you go.
             </p>
           </div>
           <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-            {saveButton}
+            <SaveProjectButton kind="autodoors" selectionId="portalp" openProject={openProject} onSaved={onSavedProject} />
             <button type="button" style={headerButton} onClick={startOver}>
               <span aria-hidden="true" style={{ display: "inline-flex", color: UI.accent }}>{ICONS.restart}</span>
               Start over
@@ -641,83 +690,45 @@ export default function AutoDoors({ openProject, onSavedProject }) {
           </div>
         </div>
 
-        {/* Steps */}
-        <nav aria-label="Steps" className="portalp-steps">
-          {(steps.length ? steps : []).map((s, i) => {
-            const on = s === current;
-            return (
-              <button
-                key={s.id} type="button" aria-current={on ? "step" : undefined}
-                onClick={() => goTo(s.id)}
-                className="portalp-step"
-                style={{
-                  borderBottom: `3px solid ${on ? UI.accent : "transparent"}`,
-                  color: on ? UI.accent : QS.ink, fontWeight: on ? 650 : 500,
-                }}
-              >
-                <span aria-hidden="true" style={{ display: "inline-flex", color: on ? UI.accent : QS.muted }}>{STEP_ICONS[s.id]}</span>
-                <span>{i + 1}. {s.title}</span>
-                {s.next && <span title="Something to fill in here" style={{ width: 8, height: 8, borderRadius: 4, background: NEXT_RED, flexShrink: 0 }} />}
-              </button>
-            );
-          })}
-        </nav>
-
         <div className="qs-grid">
           <div style={{ minWidth: 0 }}>
 
-            {/* What the workbook wants next */}
-            {form && (next ? (
-              <div style={{ ...cardStyle, padding: "12px 16px", marginBottom: 16, display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", borderLeft: `4px solid ${NEXT_RED}` }}>
-                <span style={{ fontSize: 13, color: UI.body }}>
-                  Next: <strong style={{ color: QS.ink }}>{next.field.label}</strong>
-                  {next.step !== current && <span style={{ color: QS.muted }}> — in {next.step.title}</span>}
-                </span>
-                <button
-                  type="button" onClick={() => goTo(next.step.id, `portalp-${next.field.id}`)}
-                  style={{ marginLeft: "auto", padding: "6px 12px", fontSize: 12.5, fontFamily: FONT, fontWeight: 600, border: "none", background: UI.accent, color: "#fff", cursor: "pointer", borderRadius: 4 }}
-                >
-                  Go there
-                </button>
+            {/* What the workbook wants next — stays in view down the page */}
+            {form && (
+              <div style={{ position: "sticky", top: 8, zIndex: 5, marginBottom: 16 }}>
+                {next ? (
+                  <div style={{ ...cardStyle, padding: "11px 16px", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", borderLeft: `4px solid ${NEXT_RED}`, boxShadow: "0 4px 14px rgba(15,23,42,0.08)" }}>
+                    <span style={{ fontSize: 13, color: UI.body }}>
+                      Next: <strong style={{ color: QS.ink }}>{next.field.label}</strong>
+                      <span style={{ color: QS.muted }}> — {next.step.title}</span>
+                    </span>
+                    <button
+                      type="button" onClick={() => goToField(`portalp-${next.field.id}`)}
+                      style={{ marginLeft: "auto", padding: "6px 12px", fontSize: 12.5, fontFamily: FONT, fontWeight: 600, border: "none", background: UI.accent, color: "#fff", cursor: "pointer", borderRadius: 4 }}
+                    >
+                      Go there
+                    </button>
+                  </div>
+                ) : form.status === "OK" ? (
+                  <div style={{ ...cardStyle, padding: "11px 16px", borderLeft: "4px solid #2F9E5B", fontSize: 13 }}>
+                    The workbook has everything it asks for. Check the parts and costs, then print the documents.
+                  </div>
+                ) : null}
               </div>
-            ) : form.status === "OK" ? (
-              <div style={{ ...cardStyle, padding: "12px 16px", marginBottom: 16, borderLeft: "4px solid #2F9E5B", fontSize: 13 }}>
-                The workbook has everything it asks for. Check the parts and costs, then print the documents.
-              </div>
-            ) : null)}
+            )}
 
             {!form ? (
               <section style={cardStyle}>
                 <p style={{ margin: 0, fontSize: 13, color: error ? UI.warn : QS.muted }}>{error ?? "Opening the workbook…"}</p>
               </section>
-            ) : (
-              <section style={{ ...cardStyle, opacity: busy ? 0.92 : 1 }}>
-                <CardTitle icon={STEP_ICONS[current.id]} hint={current.parts?.title || undefined}>{current.title}</CardTitle>
+            ) : steps.map(step => (
+              <Section key={step.id} step={step} busy={busy}>
+                {fields(step)}
+                <Info items={step.info} />
+                {step.parts && <PartsTable parts={step.parts} inputs={inputs} set={set} />}
+                {step.extras && <ExtrasTable rows={step.extras} inputs={inputs} set={set} />}
 
-                {current.fields?.length > 0 && (
-                  <div className="qs-3col" style={{ rowGap: 20 }}>
-                    {current.fields.map(f => <FormField key={f.id} field={f} value={valueOf(f)} set={set} />)}
-                  </div>
-                )}
-                {current.fields && current.fields.length === 0 && !current.parts && (
-                  <p style={{ margin: 0, fontSize: 13, color: QS.muted }}>Nothing to fill in here yet — the earlier steps decide what this one asks.</p>
-                )}
-
-                {current.info?.length > 0 && (
-                  <dl style={{ margin: "22px 0 0", padding: 14, background: UI.sunken, borderRadius: 6, display: "grid", gridTemplateColumns: "auto 1fr", gap: "6px 16px", fontSize: 12.5 }}>
-                    {current.info.map(x => (
-                      <div key={x.label} style={{ display: "contents" }}>
-                        <dt style={{ color: UI.muted }}>{x.label}</dt>
-                        <dd style={{ margin: 0, color: UI.ink, fontWeight: 500 }}>{x.value}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                )}
-
-                {current.parts && <PartsTable parts={current.parts} inputs={inputs} set={set} />}
-                {current.extras && <ExtrasTable rows={current.extras} inputs={inputs} set={set} />}
-
-                {current.id === "costs" && (typeof form.price.filling === "number" || typeof form.price.painting === "number") && (
+                {step.id === "costs" && (typeof form.price.filling === "number" || typeof form.price.painting === "number") && (
                   <div style={{ marginTop: 22, padding: 14, background: UI.sunken, borderRadius: 6, display: "grid", gridTemplateColumns: "1fr auto", gap: "6px 16px", fontSize: 12.5 }}>
                     {[["filling", form.price.filling], ["painting", form.price.painting]]
                       .filter(([k, v]) => typeof v === "number" && form.price.labels[k])
@@ -729,32 +740,32 @@ export default function AutoDoors({ openProject, onSavedProject }) {
                       ))}
                   </div>
                 )}
-              </section>
-            )}
 
-            {form && current.id === "documents" && (
-              <section style={{ ...cardStyle, marginTop: 16 }}>
-                <CardTitle icon={ICONS.download} hint="The workbook's pages for this job, as they print.">Pages</CardTitle>
-                <Pages pages={pages} busy={busy} />
-              </section>
-            )}
-
-            {form && (
-              <div style={{ display: "flex", justifyContent: "space-between", marginTop: 16, gap: 10 }}>
-                <button type="button" disabled={index <= 0} onClick={() => goTo(steps[index - 1].id)} style={{ ...headerButton, opacity: index <= 0 ? 0.4 : 1, cursor: index <= 0 ? "default" : "pointer" }}>
-                  ← {index > 0 ? steps[index - 1].title : "Back"}
-                </button>
-                {index < steps.length - 1 && (
-                  <button type="button" onClick={() => goTo(steps[index + 1].id)} style={{ ...headerButton, background: UI.accent, color: "#fff", border: `1px solid ${UI.accent}` }}>
-                    {steps[index + 1].title} →
-                  </button>
+                {step.id === "documents" && (
+                  <div style={{ marginTop: 24, paddingTop: 18, borderTop: "1px solid #E2E8F0" }}>
+                    {showPages ? (
+                      <>
+                        <div style={{ display: "flex", alignItems: "center", marginBottom: 12 }}>
+                          <span style={{ fontSize: 14, fontWeight: 650, color: QS.ink }}>Pages</span>
+                          <button type="button" onClick={() => setShowPages(false)} style={{ ...headerButton, marginLeft: "auto", padding: "6px 12px" }}>Hide pages</button>
+                        </div>
+                        <Pages pages={pages} busy={busy} />
+                      </>
+                    ) : (
+                      <button type="button" onClick={() => setShowPages(true)} style={{ ...headerButton, background: UI.accent, color: "#fff", border: `1px solid ${UI.accent}` }}>
+                        <span aria-hidden="true" style={{ display: "inline-flex" }}>{ICONS.download}</span>
+                        Show the pages (simulation, offer, frame, header)
+                      </button>
+                    )}
+                  </div>
                 )}
-              </div>
-            )}
+              </Section>
+            ))}
           </div>
 
           <aside className="qs-aside">
             <Summary form={form} busy={busy} error={error} />
+            {steps.length > 0 && <Contents steps={steps} onGo={goToSection} />}
           </aside>
         </div>
       </div>
