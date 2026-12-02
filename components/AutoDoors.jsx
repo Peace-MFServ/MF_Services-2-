@@ -157,7 +157,7 @@ function Choice({ id, field, value, onChange }) {
   );
 }
 
-function FieldLabel({ htmlFor, children, next, inactive }) {
+function FieldLabel({ htmlFor, children, next, inactive, required }) {
   return (
     <label htmlFor={htmlFor} style={{
       display: "inline-block", marginBottom: 6, fontSize: 12, fontWeight: next ? 700 : 600,
@@ -165,6 +165,8 @@ function FieldLabel({ htmlFor, children, next, inactive }) {
       padding: next ? "2px 7px" : 0, borderRadius: 3, letterSpacing: "0.01em",
     }}>
       {children}
+      {required && <span aria-hidden="true" style={{ color: next ? "#fff" : "#B42318", marginLeft: 3 }}>*</span>}
+      {required && <span className="vh"> (required)</span>}
     </label>
   );
 }
@@ -191,7 +193,7 @@ function FormField({ field, value, set }) {
 
   return (
     <div style={{ minWidth: 0 }}>
-      <div><FieldLabel htmlFor={id} next={field.next} inactive={field.inactive}>{field.label}</FieldLabel></div>
+      <div><FieldLabel htmlFor={id} next={field.next} inactive={field.inactive} required={field.required}>{field.label}</FieldLabel></div>
       {field.kind === "select"
         ? <Choice id={id} field={field} value={value} onChange={v => set(field.key, v)} />
         : (
@@ -500,6 +502,11 @@ function Summary({ form, busy, error }) {
             </span>
           </div>
           {error && <p style={{ margin: "10px 0 0", fontSize: 12.5, color: UI.warn }}>{error}</p>}
+          {form.missing?.length > 0 && (
+            <p style={{ margin: "10px 0 0", fontSize: 12.5, color: "#B42318" }}>
+              Still needed for the documents: {form.missing.join(", ")}.
+            </p>
+          )}
           {form.defects.length > 0 && (
             <ul style={{ margin: "12px 0 0", paddingLeft: 18, fontSize: 12.5, color: "#B42318", lineHeight: 1.5 }}>
               {form.defects.map(d => <li key={d}>{d}</li>)}
@@ -535,10 +542,31 @@ function Summary({ form, busy, error }) {
 // above it decide when it opens and what its list offers.
 
 function Section({ step, children, busy }) {
+  // The parts lists are long: they start folded, showing what is in use.
+  const foldable = !!step.parts;
+  const [open, setOpen] = useState(!foldable);
+  const used = step.parts?.lines.filter(inUse) ?? [];
   return (
     <section id={`portalp-section-${step.id}`} style={{ ...cardStyle, marginBottom: 16, scrollMarginTop: 76, opacity: busy ? 0.94 : 1 }}>
-      <CardTitle icon={STEP_ICONS[step.id]} hint={step.parts?.title || undefined}>{step.title}</CardTitle>
-      {children}
+      {foldable ? (
+        <button
+          type="button" aria-expanded={open} onClick={() => setOpen(o => !o)}
+          style={{ display: "flex", alignItems: "center", gap: 12, width: "100%", padding: 0, border: "none", background: "none", cursor: "pointer", fontFamily: FONT, textAlign: "left" }}
+        >
+          <div style={{ flex: 1, minWidth: 0, marginBottom: open ? 0 : -20 }}>
+            <CardTitle icon={STEP_ICONS[step.id]}>{step.title}</CardTitle>
+          </div>
+          <span style={{ fontSize: 12.5, color: QS.muted, whiteSpace: "nowrap" }}>
+            {used.length ? `${used.length} in use` : "None in use"}
+          </span>
+          <span aria-hidden="true" style={{ display: "inline-flex", color: UI.accent, transform: open ? "rotate(180deg)" : "none", transition: "transform 120ms" }}>
+            <svg width="16" height="16" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          </span>
+        </button>
+      ) : (
+        <CardTitle icon={STEP_ICONS[step.id]}>{step.title}</CardTitle>
+      )}
+      {(!foldable || open) && children}
     </section>
   );
 }
@@ -654,7 +682,11 @@ export default function AutoDoors({ openProject, onSavedProject }) {
   };
 
   const steps = form?.steps ?? [];
-  const next = steps.flatMap(s => (s.fields ?? []).filter(f => f.next).map(f => ({ step: s, field: f })))[0];
+  // The door comes first in the bar; the customer and reference are
+  // still asked for (and still red) but do not hold the door up.
+  const nexts = steps.flatMap(s => (s.fields ?? []).filter(f => f.next).map(f => ({ step: s, field: f })));
+  const next = nexts.find(n => !n.field.required) ?? nexts[0];
+  const missing = form?.missing ?? [];
   const valueOf = f => (f.key in inputs ? inputs[f.key] : f.value);
 
   const headerButton = {
@@ -743,7 +775,11 @@ export default function AutoDoors({ openProject, onSavedProject }) {
 
                 {step.id === "documents" && (
                   <div style={{ marginTop: 24, paddingTop: 18, borderTop: "1px solid #E2E8F0" }}>
-                    {showPages ? (
+                    {missing.length > 0 ? (
+                      <p style={{ margin: 0, fontSize: 13, color: "#B42318" }}>
+                        Fill in {missing.join(" and ")} to print the documents — every page carries them.
+                      </p>
+                    ) : showPages ? (
                       <>
                         <div style={{ display: "flex", alignItems: "center", marginBottom: 12 }}>
                           <span style={{ fontSize: 14, fontWeight: 650, color: QS.ink }}>Pages</span>
