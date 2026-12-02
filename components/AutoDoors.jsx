@@ -160,7 +160,7 @@ function FieldLabel({ htmlFor, children, next }) {
 }
 
 function FormField({ field, value, set }) {
-  const id = `ad-${field.id}`;
+  const id = `portalp-${field.id}`;
   const hint = [
     field.min != null && field.max != null ? `Between ${field.min} and ${field.max}${field.unit ? ` ${field.unit}` : ""}`
       : field.min != null ? `At least ${field.min}` : field.max != null ? `At most ${field.max}` : null,
@@ -363,13 +363,13 @@ function PrintRoot({ layout, pages, onReady }) {
       .then(() => onReady());
   }, [onReady]);
   return createPortal(
-    <div className="ad-print-root" ref={ref}>
+    <div className="portalp-print-root" ref={ref}>
       {pages.map((p, i) => {
         const s = pageSize(layout, p);
         // A hair under the full page, so rounding never spills a blank sheet.
         const scale = Math.min(PRINT_W / s.w, PRINT_H / s.h) * 0.985;
         return (
-          <div key={i} className="ad-print-page">
+          <div key={i} className="portalp-print-page">
             <PortalpPage layout={layout} page={p} scale={scale} />
           </div>
         );
@@ -387,13 +387,13 @@ function Pages({ pages, busy }) {
 
   useEffect(() => {
     if (!printing) return;
-    const done = () => { document.body.classList.remove("ad-printing"); setPrinting(null); };
+    const done = () => { document.body.classList.remove("portalp-printing"); setPrinting(null); };
     window.addEventListener("afterprint", done);
     return () => window.removeEventListener("afterprint", done);
   }, [printing]);
 
   const ready = useCallback(() => {
-    document.body.classList.add("ad-printing");
+    document.body.classList.add("portalp-printing");
     window.print();
   }, []);
 
@@ -642,14 +642,14 @@ export default function AutoDoors({ openProject, onSavedProject }) {
         </div>
 
         {/* Steps */}
-        <nav aria-label="Steps" className="ad-steps">
+        <nav aria-label="Steps" className="portalp-steps">
           {(steps.length ? steps : []).map((s, i) => {
             const on = s === current;
             return (
               <button
                 key={s.id} type="button" aria-current={on ? "step" : undefined}
                 onClick={() => goTo(s.id)}
-                className="ad-step"
+                className="portalp-step"
                 style={{
                   borderBottom: `3px solid ${on ? UI.accent : "transparent"}`,
                   color: on ? UI.accent : QS.ink, fontWeight: on ? 650 : 500,
@@ -674,7 +674,7 @@ export default function AutoDoors({ openProject, onSavedProject }) {
                   {next.step !== current && <span style={{ color: QS.muted }}> — in {next.step.title}</span>}
                 </span>
                 <button
-                  type="button" onClick={() => goTo(next.step.id, `ad-${next.field.id}`)}
+                  type="button" onClick={() => goTo(next.step.id, `portalp-${next.field.id}`)}
                   style={{ marginLeft: "auto", padding: "6px 12px", fontSize: 12.5, fontFamily: FONT, fontWeight: 600, border: "none", background: UI.accent, color: "#fff", cursor: "pointer", borderRadius: 4 }}
                 >
                   Go there
@@ -717,7 +717,7 @@ export default function AutoDoors({ openProject, onSavedProject }) {
                 {current.parts && <PartsTable parts={current.parts} inputs={inputs} set={set} />}
                 {current.extras && <ExtrasTable rows={current.extras} inputs={inputs} set={set} />}
 
-                {current.id === "costs" && form.price && (
+                {current.id === "costs" && (typeof form.price.filling === "number" || typeof form.price.painting === "number") && (
                   <div style={{ marginTop: 22, padding: 14, background: UI.sunken, borderRadius: 6, display: "grid", gridTemplateColumns: "1fr auto", gap: "6px 16px", fontSize: 12.5 }}>
                     {[["filling", form.price.filling], ["painting", form.price.painting]]
                       .filter(([k, v]) => typeof v === "number" && form.price.labels[k])
