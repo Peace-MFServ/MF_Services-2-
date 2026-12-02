@@ -183,7 +183,7 @@ function FormField({ field, value, set }) {
       <div style={{ display: "flex", alignItems: "center", gap: 10, paddingTop: 22 }}>
         <input
           id={id} type="checkbox" checked={value === true} disabled={field.inactive}
-          onChange={e => set(field.key, e.target.checked)}
+          onChange={e => set(field.key, e.target.checked, true)}
           style={{ width: 18, height: 18, accentColor: UI.accent }}
         />
         <label htmlFor={id} style={{ fontSize: 13, color: field.inactive ? "#A3AEB9" : UI.ink }}>{field.label}</label>
@@ -195,7 +195,7 @@ function FormField({ field, value, set }) {
     <div style={{ minWidth: 0 }}>
       <div><FieldLabel htmlFor={id} next={field.next} inactive={field.inactive} required={field.required}>{field.label}</FieldLabel></div>
       {field.kind === "select"
-        ? <Choice id={id} field={field} value={value} onChange={v => set(field.key, v)} />
+        ? <Choice id={id} field={field} value={value} onChange={v => set(field.key, v, true)} />
         : (
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <TextBox
@@ -613,6 +613,11 @@ export default function AutoDoors({ openProject, onSavedProject }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const request = useRef(0);
+  // A click is sent at once; typing waits a moment for the next key.
+  const delay = useRef(0);
+  // Answers given since the last reply: their red goes at once, before
+  // the workbook says what comes next.
+  const [answered, setAnswered] = useState(() => new Set());
 
   // Pick up where this tab left off (or the project just opened).
   useEffect(() => {
@@ -650,17 +655,22 @@ export default function AutoDoors({ openProject, onSavedProject }) {
         setError(null);
         const { pages: newPages, ...rest } = data;
         setForm(rest);
+        setAnswered(new Set());
         setPages(showPages ? newPages ?? [] : null);
       } catch {
         if (id === request.current) setError("Could not reach the server. Check your connection and try again.");
       } finally {
         if (id === request.current) setBusy(false);
       }
-    }, 280);
+    }, delay.current);
     return () => clearTimeout(t);
   }, [inputs, showPages, hydrated, user]);
 
-  const set = useCallback((key, value) => setInputs(prev => ({ ...prev, [key]: value })), []);
+  const set = useCallback((key, value, instant = false) => {
+    delay.current = instant ? 0 : 160;
+    setAnswered(prev => (prev.has(key) ? prev : new Set(prev).add(key)));
+    setInputs(prev => ({ ...prev, [key]: value }));
+  }, []);
 
   const goToSection = useCallback(id => {
     document.getElementById(`portalp-section-${id}`)?.scrollIntoView({ block: "start", behavior: "smooth" });
@@ -685,7 +695,8 @@ export default function AutoDoors({ openProject, onSavedProject }) {
   // The door comes first in the bar; the customer and reference are
   // still asked for (and still red) but do not hold the door up.
   const nexts = steps.flatMap(s => (s.fields ?? []).filter(f => f.next).map(f => ({ step: s, field: f })));
-  const next = nexts.find(n => !n.field.required) ?? nexts[0];
+  const waiting = nexts.filter(n => !answered.has(n.field.key));
+  const next = waiting.find(n => !n.field.required) ?? waiting[0];
   const missing = form?.missing ?? [];
   const valueOf = f => (f.key in inputs ? inputs[f.key] : f.value);
 
@@ -697,7 +708,9 @@ export default function AutoDoors({ openProject, onSavedProject }) {
 
   const fields = step => step.fields?.length > 0 && (
     <div className="qs-3col" style={{ rowGap: 20 }}>
-      {step.fields.map(f => <FormField key={f.id} field={f} value={valueOf(f)} set={set} />)}
+      {step.fields.map(f => (
+        <FormField key={f.id} field={answered.has(f.key) && f.next ? { ...f, next: false } : f} value={valueOf(f)} set={set} />
+      ))}
     </div>
   );
 
@@ -741,7 +754,7 @@ export default function AutoDoors({ openProject, onSavedProject }) {
                       Go there
                     </button>
                   </div>
-                ) : form.status === "OK" ? (
+                ) : answered.size === 0 && form.status === "OK" ? (
                   <div style={{ ...cardStyle, padding: "11px 16px", borderLeft: "4px solid #2F9E5B", fontSize: 13 }}>
                     The workbook has everything it asks for. Check the parts and costs, then print the documents.
                   </div>
